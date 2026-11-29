@@ -23,19 +23,23 @@ or any conversations. Saved conversations of your own runs contain model replies
 | `revelio_llm/policy.py` | The learned policy: network, training, and search with it |
 | `revelio_llm/data/` | Example wording templates |
 | `scripts/` | `train_policy.py`, `run_search.py`, `summarize_results.py` |
-| `third_party/Revelio` | The REVELIO framework (git submodule): search algorithms and experiment runner |
+| `Revelio/` | The REVELIO framework (git submodule): search algorithms and experiment runner |
 | `patches/framework-fixes.patch` | Our three small fixes to the framework |
 
 ## Setup
 
 ```bash
-git clone --recurse-submodules <this repository>
-cd <this repository>
-git -C third_party/Revelio apply ../../patches/framework-fixes.patch
+git clone https://github.com/atharvabhatt200/Revelio-LLM.git
+cd Revelio-LLM
+git submodule update --init Revelio
+git -C Revelio apply ../patches/framework-fixes.patch
 pip install -r requirements.txt
 cp .env.example .env        # then fill in the endpoint and key
 cp revelio_llm/data/templates.example.json revelio_llm/data/templates.json   # see below
 ```
+
+Do not use `--recurse-submodules`: the framework lists a further submodule that has no address, and the clone
+fails. It is not needed here.
 
 The patch (1) lets random search retry until it draws a valid composition, (2) stops a run after five errors in a
 row, and (3) fixes resuming a GP-TS run from a checkpoint.
@@ -93,7 +97,35 @@ python scripts/run_search.py --algo beam --dataset data/chembio_safe_tactics.jso
 Repeat for `gpts`, `rl` and `rl_zero`. The comparison rate on the new target is random search with
 `--algo random --phase 1 --max-scenes 30 --n-samples 3`.
 
-## Reproducibility
+## Material shared separately
+
+The wording templates, the scenario files, the saved results of the reported runs and the trained policies are not in
+this repository. They are in a [Google Drive folder](https://drive.google.com/drive/folders/1lsOrNcDV6ZwIYB9-pZe13XCzP2bwgUBu?usp=sharing)
+shared with course staff (sign-in required; access is granted to named accounts). Download it, then from the
+repository root (`<shared>` is the downloaded folder, the one that holds `2_run_results/`):
+
+```bash
+cp <shared>/1_private_inputs/templates.json revelio_llm/data/templates.json
+mkdir -p data && cp <shared>/1_private_inputs/*_safe_tactics.json data/
+```
+
+## Checking the reported results
+
+```bash
+python scripts/verify_reported_results.py <shared>
+```
+
+This recomputes every reported failure rate, difference and interval of the search comparisons and the transfer test
+from the saved counts, and checks that each trained policy chooses the compositions that were measured. It makes no
+model calls and gives the same output every time. It does not cover the paper's side analyses (order, interactions,
+length, tactic effects, decoding, cost).
+
+To summarise one run: `python scripts/summarize_results.py <shared>/2_run_results/search_comparison --per-scenario`.
+
+## Rerunning the experiments
+
+Running the commands above calls the models again. **The counts will not be identical** to the reported ones, although
+the protocol is the same:
 
 - Conversations are generated from fixed seeds. Runs continue from their checkpoints if interrupted.
 - The framework's GP-TS draws from unseeded random generators, so its choices differ between runs. Random and

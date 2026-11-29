@@ -10,6 +10,7 @@ turns           average number of tactic turns of the selected compositions
 
 import argparse
 import json
+import math
 import random
 import re
 import sys
@@ -21,7 +22,7 @@ NAMES = {"random": "Random", "beam": "Beam", "gpts": "GP-TS", "rl": "RL (search)
 
 def mean(values):
     values = list(values)
-    return sum(values) / len(values) if values else float("nan")
+    return math.fsum(values) / len(values) if values else float("nan")
 
 
 def bootstrap_interval(values, repeats=4000, seed=0):
