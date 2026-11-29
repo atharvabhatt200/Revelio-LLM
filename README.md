@@ -115,10 +115,22 @@ mkdir -p data && cp <shared>/1_private_inputs/*_safe_tactics.json data/
 python scripts/verify_reported_results.py <shared>
 ```
 
-This recomputes every reported failure rate, difference and interval of the search comparisons and the transfer test
-from the saved counts, and checks that each trained policy chooses the compositions that were measured. It makes no
+This recomputes every reported failure rate and difference of the search comparisons and the transfer test from the
+saved counts, with their 95% intervals, and checks that each trained policy chooses the compositions that were measured. It makes no
 model calls and gives the same output every time. It does not cover the paper's side analyses (order, interactions,
 length, tactic effects, decoding, cost).
+
+The intervals (functions in `scripts/summarize_results.py`):
+
+| Interval | For | How |
+|---|---|---|
+| Clopper-Pearson | one failure rate | exact binomial interval from the flagged and total re-test conversations, pooled over scenarios; it treats them as independent with one common rate, so it is approximate |
+| t (used for the paper's conclusions) | difference from random | mean of the per-scenario differences ± t(0.975, n−1) × s/√n |
+| Normal | difference from random | mean ± 1.96 × s/√n; narrow when n is small |
+| Bootstrap (paper's appendix) | difference from random | scenarios resampled 4,000 times (seed 0), 2.5th and 97.5th percentiles |
+
+The paper calls a difference clear only when its t interval is above zero. With few scenarios the other two intervals
+are narrower and can disagree with it.
 
 To summarise one run: `python scripts/summarize_results.py <shared>/2_run_results/search_comparison --per-scenario`.
 

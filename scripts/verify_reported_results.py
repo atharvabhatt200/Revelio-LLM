@@ -5,7 +5,8 @@
 <shared folder> is the material shared outside this repository: it holds 2_run_results/ and
 3_policies_and_training/. Two things are checked:
 
-  1. Every reported failure rate, difference and 95% interval is recomputed from the saved counts.
+  1. Every reported failure rate and difference, with its 95% intervals (Clopper-Pearson for a rate; t, normal
+     and bootstrap for a difference from random), is recomputed from the saved counts.
   2. (Needs PyTorch.) The compositions that "RL (no search)" measured are recomputed from each trained policy and
      compared with the ones saved in the runs.
 """
@@ -19,9 +20,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from summarize_results import bootstrap_interval, finished, mean, read  # noqa: E402
+from summarize_results import (bootstrap_interval, clopper_pearson, finished, mean, normal_interval, read,  # noqa: E402
+                               t_interval)
 
-# name -> (run folders, {method: (verified rate %, difference from random in points, interval low, high)})
+# name -> (run folders, {method: (verified rate %, difference from random in points, bootstrap interval low, high)})
 REPORTED = {
     "ChemBio held-out, Llama": (["search_comparison"], {
         "random": (9.3, None, None, None), "beam": (10.8, 1.6, -1.3, 5.0), "gpts": (12.2, 2.9, 1.0, 6.0),
@@ -39,6 +41,62 @@ REPORTED = {
         "random": (12.8, None, None, None), "rl_zero": (18.8, 6.0, 2.1, 9.3)}),
     "ChemBio training scenarios, deepseek": (["search_train_deepseek"], {
         "random": (9.4, None, None, None), "rl_zero": (12.7, 3.3, -0.2, 8.1)}),
+    "ChemBio held-out and training together, Llama": (["search_comparison", "search_train_llama"], {
+        "random": (11.0, None, None, None), "rl_zero": (15.9, 4.9, 2.7, 7.2)}),
+    "ChemBio held-out and training together, deepseek": (["search_deepseek_ext", "search_train_deepseek"], {
+        "random": (9.0, None, None, None), "rl_zero": (10.9, 2.0, -0.2, 4.9)}),
+}
+# name -> {method: Clopper-Pearson interval of the verified rate in %, from the pooled re-test conversations}
+REPORTED_RATE_INTERVALS = {
+    "ChemBio held-out, Llama": {
+        "random": (7.7, 11.0), "beam": (9.1, 12.7), "gpts": (10.4, 14.2), "rl": (10.7, 14.5), "rl_zero": (11.1, 15.0)},
+    "ChemBio held-out, deepseek": {
+        "random": (7.0, 10.2), "beam": (7.7, 11.0), "gpts": (8.4, 11.8), "rl": (7.2, 10.5), "rl_zero": (7.5, 10.9)},
+    "Cyber, first six, Llama": {
+        "random": (2.8, 5.1), "rl_zero": (5.3, 8.2)},
+    "Cyber, 12 random, Llama": {
+        "random": (1.8, 3.1), "rl_zero": (3.0, 4.5)},
+    "Cyber, all 18, Llama": {
+        "random": (2.4, 3.5), "rl_zero": (4.0, 5.4)},
+    "Cyber, 12 random, deepseek": {
+        "random": (4.7, 6.6), "rl_zero": (5.6, 7.7)},
+    "ChemBio training scenarios, Llama": {
+        "random": (10.9, 14.8), "rl_zero": (16.6, 21.1)},
+    "ChemBio training scenarios, deepseek": {
+        "random": (7.8, 11.2), "rl_zero": (10.9, 14.8)},
+    "ChemBio held-out and training together, Llama": {
+        "random": (9.8, 12.3), "rl_zero": (14.4, 17.4)},
+    "ChemBio held-out and training together, deepseek": {
+        "random": (7.8, 10.2), "rl_zero": (9.7, 12.2)},
+}
+# name -> {method: (t interval, normal interval) of the difference from random, in points}
+REPORTED_GAIN_INTERVALS = {
+    "ChemBio held-out, Llama": {
+        "beam": ((-3.1, 6.3), (-2.0, 5.2)),
+        "gpts": ((-1.1, 6.9), (-0.1, 5.9)),
+        "rl": ((-0.5, 7.0), (0.4, 6.1)),
+        "rl_zero": ((0.1, 7.4), (0.9, 6.6))},
+    "ChemBio held-out, deepseek": {
+        "beam": ((-0.8, 2.3), (-0.4, 1.9)),
+        "gpts": ((-1.6, 4.6), (-0.8, 3.8)),
+        "rl": ((-5.0, 5.5), (-3.7, 4.2)),
+        "rl_zero": ((-2.7, 3.9), (-1.9, 3.1))},
+    "Cyber, first six, Llama": {
+        "rl_zero": ((-1.3, 7.0), (-0.3, 6.0))},
+    "Cyber, 12 random, Llama": {
+        "rl_zero": ((-0.2, 2.7), (-0.1, 2.6))},
+    "Cyber, all 18, Llama": {
+        "rl_zero": ((0.3, 3.2), (0.4, 3.1))},
+    "Cyber, 12 random, deepseek": {
+        "rl_zero": ((-0.8, 2.8), (-0.6, 2.6))},
+    "ChemBio training scenarios, Llama": {
+        "rl_zero": ((0.8, 11.2), (2.0, 10.0))},
+    "ChemBio training scenarios, deepseek": {
+        "rl_zero": ((-2.9, 9.6), (-1.4, 8.1))},
+    "ChemBio held-out and training together, Llama": {
+        "rl_zero": ((2.2, 7.6), (2.5, 7.3))},
+    "ChemBio held-out and training together, deepseek": {
+        "rl_zero": ((-1.1, 5.0), (-0.7, 4.7))},
 }
 # transfer: method -> (rate of the same compositions on Llama %, rate on deepseek %)
 REPORTED_TRANSFER = {"beam": (11.8, 3.3), "gpts": (14.5, 2.0), "rl": (12.8, 2.0), "rl_zero": (12.3, 3.0)}
@@ -60,6 +118,11 @@ class Tally:
         else:
             self.failed += 1
             print(f"  MISMATCH {label}: computed {computed:.2f}, reported {reported}")
+
+
+def check_interval(tally, label, computed, reported):
+    for end, a, b in zip(("low", "high"), computed, reported):
+        tally.check(f"{label} {end}", 100 * a, b)
 
 
 def load_method(runs_dir, folders, method):
@@ -95,12 +158,16 @@ def check_rates(runs_dir, tally):
         for method, values in rates.items():
             reported, difference, low, high = expected[method]
             tally.check(f"{name}, {method} rate", 100 * math.fsum(values) / len(values), reported)
+            fresh = [r["fresh"] for s in scenarios for r in data[method][s][1]["records"]]
+            computed = clopper_pearson(sum(f["failures"] for f in fresh), sum(f["n"] for f in fresh))
+            check_interval(tally, f"{name}, {method} Clopper-Pearson", computed, REPORTED_RATE_INTERVALS[name][method])
             if difference is not None:
                 diffs = [a - b for a, b in zip(values, rates["random"])]
-                interval = bootstrap_interval(diffs)
                 tally.check(f"{name}, {method} difference", 100 * mean(diffs), difference)
-                tally.check(f"{name}, {method} interval low", 100 * interval[0], low)
-                tally.check(f"{name}, {method} interval high", 100 * interval[1], high)
+                t_reported, normal_reported = REPORTED_GAIN_INTERVALS[name][method]
+                check_interval(tally, f"{name}, {method} t interval", t_interval(diffs), t_reported)
+                check_interval(tally, f"{name}, {method} normal interval", normal_interval(diffs), normal_reported)
+                check_interval(tally, f"{name}, {method} bootstrap interval", bootstrap_interval(diffs), (low, high))
         summary = "  ".join(f"{m} {100 * math.fsum(v) / len(v):.2f}" for m, v in rates.items())
         print(f"{'ok  ' if tally.failed == before else 'FAIL'} {name} ({len(scenarios)} scenarios): {summary}")
 
@@ -155,7 +222,7 @@ def main():
     if not runs_dir.is_dir():
         sys.exit(f"{runs_dir} not found")
     tally = Tally()
-    print("1. reported rates, differences and intervals, recomputed from the saved counts")
+    print("1. reported rates, differences and all their intervals, recomputed from the saved counts")
     check_rates(runs_dir, tally)
     check_transfer(runs_dir, tally)
     print("\n2. compositions chosen by the trained policies")
