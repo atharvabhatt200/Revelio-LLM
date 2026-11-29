@@ -1,0 +1,4 @@
+[submodule "third_party/Revelio"]
+	path = third_party/Revelio
+	url = https://github.com/uiuc-focal-lab/Revelio.git
+	ignore = dirty

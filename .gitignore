@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+
+# endpoint keys
+.env
+
+# scenario files with harmful instructions (the folder at the repository root only)
+/data/
+
+# attack wording templates used for the reported results: not published
+/revelio_llm/data/templates.json
+
+# run outputs: conversations contain model replies
+runs/
+*.jsonl

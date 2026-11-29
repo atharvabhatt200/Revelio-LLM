@@ -1,0 +1,77 @@
+diff --git a/scenic_builder/experiment_runner.py b/scenic_builder/experiment_runner.py
+index 7243dcf..c232eac 100644
+--- a/scenic_builder/experiment_runner.py
++++ b/scenic_builder/experiment_runner.py
+@@ -484,10 +484,13 @@ class ExperimentRunner:
+         iteration = self.search.iteration  # May be non-zero if resumed
+         consecutive_errors = 0
+         max_consecutive_errors = 50  # Safety cap to prevent infinite error loops
++        consecutive_exceptions = 0   # propose()/evaluate() raising; previously uncapped (infinite loop)
++        max_consecutive_exceptions = 5
+         while not self.search.is_done():
+             iteration += 1
+             try:
+                 eval_request = self.search.propose(self.concepts, self.composition_engine)
++                consecutive_exceptions = 0
+                 step_result = self.evaluator.evaluate(eval_request)
+ 
+                 # Save ALL valid proposals to JSONL (crash-safe)
+@@ -525,6 +528,11 @@ class ExperimentRunner:
+                 # Save checkpoint even on error so we can resume
+                 if self.checkpoint_dir:
+                     self.search.save_checkpoint(self.checkpoint_dir)
++                consecutive_exceptions += 1
++                if consecutive_exceptions >= max_consecutive_exceptions:
++                    logger.error(f"Aborting: {max_consecutive_exceptions} consecutive exceptions "
++                                 "(the same failure keeps repeating)")
++                    break
+ 
+         return SearchResult(
+             candidates=self.search.candidates,  # Returns ALL candidates
+diff --git a/scenic_builder/hybrid_beam_gp_ts.py b/scenic_builder/hybrid_beam_gp_ts.py
+index cb815fe..5050f41 100644
+--- a/scenic_builder/hybrid_beam_gp_ts.py
++++ b/scenic_builder/hybrid_beam_gp_ts.py
+@@ -152,8 +152,10 @@ class GPThompsonSampling(ThompsonSampling):
+         preds = self._gpr.predict(X)
+         mae = float(np.mean(np.abs(preds - y)))
+ 
+-        available_mask = ~self._is_evaluated
+-        idxs = np.flatnonzero(available_mask)
++        # Checkpoint restore refits before propose() rebuilds the candidate pool.
++        # Pool uncertainty telemetry must wait for that rebuild (also on reused objects).
++        idxs = (np.flatnonzero(~self._is_evaluated)
++                if self._compositions_ready else np.array([], dtype=int))
+         if len(idxs) > 0:
+             # Avoid huge predict calls for uncertainty telemetry only.
+             unc_sample_n = int(os.getenv("HYBRID_GP_UNC_SAMPLE_SIZE", "2000"))
+@@ -629,6 +631,7 @@ class HybridBeamGPThompson(SearchAlgorithm):
+                 out_dir = Path(checkpoint_dir) / "hybrid_gp_phase2_artifacts"
+                 meta = self._gp.export_phase2_artifacts(out_dir, top_k=10)
+                 decomp = self._mean_fr_decomposition()
++                out_dir.mkdir(parents=True, exist_ok=True)   # the GP export creates it only if the GP phase ran
+                 decomp_path = out_dir / "phase_mean_fr_decomposition.json"
+                 with open(decomp_path, "w") as f:
+                     json.dump(decomp, f, indent=2)
+@@ -646,7 +649,7 @@ class HybridBeamGPThompson(SearchAlgorithm):
+                             "gp/phase_decomposition_path": str(decomp_path),
+                         }
+                     )
+-                if meta is not None:
++                if meta is not None or not self._gp_phase_active:   # no GP phase: nothing more to export
+                     self._final_artifacts_saved = True
+             except Exception:
+                 logger.exception("Failed exporting final GP phase-2 artifacts")
+diff --git a/scenic_builder/search.py b/scenic_builder/search.py
+index c521f09..bc16fc8 100644
+--- a/scenic_builder/search.py
++++ b/scenic_builder/search.py
+@@ -599,7 +599,7 @@ class RandomSearch(SearchAlgorithm):
+             raise StopIteration("Max iterations reached")
+ 
+         # Keep trying until we get a valid scene with a matching rule
+-        max_attempts = 10
++        max_attempts = 200      # building a scene is cheap; with few valid forms (172 of ~1,400 subsets) 10 tries often failed
+         for attempt in range(max_attempts):
+             # Random number of concepts
+             num_concepts = random.randint(

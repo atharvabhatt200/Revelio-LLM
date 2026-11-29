@@ -1,0 +1,4 @@
+numpy>=1.26
+scipy>=1.11
+scikit-learn>=1.3
+torch>=2.2        # only for the policy (train_policy.py, --algo rl and rl_zero)
