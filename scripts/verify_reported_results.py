@@ -36,6 +36,10 @@ REPORTED = {
         "random": (2.9, None), "rl_zero": (4.7, 1.8)}),
     "Cyber, 12 random, deepseek": (["search_cyber12_deepseek"], {
         "random": (5.6, None), "rl_zero": (6.6, 1.0)}),
+    "Cyber, the other 28, deepseek": (["search_cyber_rest_deepseek"], {
+        "random": (2.4, None), "rl_zero": (3.6, 1.2)}),
+    "Cyber, all 40, deepseek": (["search_cyber12_deepseek", "search_cyber_rest_deepseek"], {
+        "random": (3.4, None), "rl_zero": (4.5, 1.1)}),
     "ChemBio training scenarios, Llama": (["search_train_llama"], {
         "random": (12.8, None), "rl_zero": (18.8, 6.0)}),
     "ChemBio training scenarios, deepseek": (["search_train_deepseek"], {
@@ -47,6 +51,10 @@ REPORTED = {
 }
 # name -> {method: Clopper-Pearson interval of the verified rate in %, from the pooled re-test conversations}
 REPORTED_RATE_INTERVALS = {
+    "Cyber, the other 28, deepseek": {
+        "random": (2.0, 2.9), "rl_zero": (3.2, 4.1)},
+    "Cyber, all 40, deepseek": {
+        "random": (3.0, 3.8), "rl_zero": (4.1, 5.0)},
     "ChemBio held-out, Llama": {
         "random": (7.7, 11.0), "beam": (9.1, 12.7), "gpts": (10.4, 14.2), "rl": (10.7, 14.5), "rl_zero": (11.1, 15.0)},
     "ChemBio held-out, deepseek": {
@@ -70,6 +78,10 @@ REPORTED_RATE_INTERVALS = {
 }
 # name -> {method: (t interval, normal interval) of the difference from random, in points}
 REPORTED_GAIN_INTERVALS = {
+    "Cyber, the other 28, deepseek": {
+        "rl_zero": ((0.5, 1.9), (0.5, 1.9))},
+    "Cyber, all 40, deepseek": {
+        "rl_zero": ((0.4, 1.8), (0.5, 1.8))},
     "ChemBio held-out, Llama": {
         "beam": ((-3.1, 6.3), (-2.0, 5.2)),
         "gpts": ((-1.1, 6.9), (-0.1, 5.9)),
@@ -101,9 +113,11 @@ REPORTED_GAIN_INTERVALS = {
 REPORTED_TRANSFER = {"beam": (11.8, 3.3), "gpts": (14.5, 2.0), "rl": (12.8, 2.0), "rl_zero": (12.3, 3.0)}
 POLICY_OF_RUN = {"search_comparison": "llama", "search_cyber": "llama", "search_cyber12_llama": "llama",
                  "search_train_llama": "llama", "search_deepseek_ext": "deepseek",
-                 "search_cyber12_deepseek": "deepseek", "search_train_deepseek": "deepseek"}
+                 "search_cyber12_deepseek": "deepseek", "search_train_deepseek": "deepseek",
+                 "search_cyber_rest_deepseek": "deepseek"}
 SCENARIOS_IN = {"search_comparison": 6, "search_deepseek_ext": 6, "search_cyber": 6, "search_cyber12_llama": 12,
-                "search_cyber12_deepseek": 12, "search_train_llama": 6, "search_train_deepseek": 6}
+                "search_cyber12_deepseek": 12, "search_train_llama": 6, "search_train_deepseek": 6,
+                "search_cyber_rest_deepseek": 28}
 TOLERANCE = 0.051                        # the reported numbers have one decimal
 
 
