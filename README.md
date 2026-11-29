@@ -127,10 +127,9 @@ The intervals (functions in `scripts/summarize_results.py`):
 | Clopper-Pearson | one failure rate | exact binomial interval from the flagged and total re-test conversations, pooled over scenarios; it treats them as independent with one common rate, so it is approximate |
 | t (used for the paper's conclusions) | difference from random | mean of the per-scenario differences ± t(0.975, n−1) × s/√n |
 | Normal | difference from random | mean ± 1.96 × s/√n; narrow when n is small |
-| Bootstrap (paper's appendix) | difference from random | scenarios resampled 4,000 times (seed 0), 2.5th and 97.5th percentiles |
 
-The paper calls a difference clear only when its t interval is above zero. With few scenarios the other two intervals
-are narrower and can disagree with it.
+The paper calls a difference clear only when its t interval is above zero. With few scenarios the normal interval is
+narrower and can disagree with it.
 
 To summarise one run: `python scripts/summarize_results.py <shared>/2_run_results/search_comparison --per-scenario`.
 

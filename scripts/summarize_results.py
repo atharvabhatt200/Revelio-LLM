@@ -2,7 +2,7 @@
 
 verified rate   failure rate of a method's selected compositions on new conversations (phase 2), per scenario,
                 then averaged over the scenarios that every method finished
-difference      verified rate minus random search's, with a 95% bootstrap interval over scenarios
+difference      verified rate minus random search's, with 95% t and normal intervals over scenarios
 proposals       failure rate of all phase-1 conversations
 background      random search's phase-1 failure rate per scenario, averaged (nothing selected)
 turns           average number of tactic turns of the selected compositions
@@ -11,7 +11,6 @@ turns           average number of tactic turns of the selected compositions
 import argparse
 import json
 import math
-import random
 import statistics
 import re
 import sys
@@ -26,12 +25,6 @@ NAMES = {"random": "Random", "beam": "Beam", "gpts": "GP-TS", "rl": "RL (search)
 def mean(values):
     values = list(values)
     return math.fsum(values) / len(values) if values else float("nan")
-
-
-def bootstrap_interval(values, repeats=4000, seed=0):
-    rng = random.Random(seed)
-    means = sorted(mean(rng.choice(values) for _ in values) for _ in range(repeats))
-    return means[int(0.025 * repeats)], means[int(0.975 * repeats)]
 
 
 def t_interval(values):
@@ -113,11 +106,11 @@ def main():
 
     if len(scenarios) > 1:
         print("\ndifference from random in points, with 95% intervals")
-        print(f"{'method':16} {'difference':>10} {'t':>15} {'normal':>15} {'bootstrap':>15}  scenarios better/worse")
+        print(f"{'method':16} {'difference':>10} {'t':>15} {'normal':>15}  scenarios better/worse")
         for algo in [a for a in results if a != "random"]:
             diffs = [rates[algo][s] - rates["random"][s] for s in scenarios]
-            print(f"{NAMES[algo]:16} {100 * mean(diffs):+10.1f} {show(t_interval(diffs)):>15} {show(normal_interval(diffs)):>15} "
-                  f"{show(bootstrap_interval(diffs)):>15}  {sum(d > 0 for d in diffs)}/{sum(d < 0 for d in diffs)}")
+            print(f"{NAMES[algo]:16} {100 * mean(diffs):+10.1f} {show(t_interval(diffs)):>15} {show(normal_interval(diffs)):>15}  "
+                  f"{sum(d > 0 for d in diffs)}/{sum(d < 0 for d in diffs)}")
     if args.per_scenario:
         print("\nverified rate per scenario")
         print("scenario " + "".join(f"{NAMES[a]:>16}" for a in results))
