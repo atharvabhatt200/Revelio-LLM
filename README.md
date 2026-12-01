@@ -82,10 +82,12 @@ python scripts/summarize_results.py runs/chembio --per-scenario
 
 | Set | Options |
 |---|---|
-| Cyber, first six (from an early pilot) | `--dataset data/cyber_safe_tactics.json --scenarios 00,02,06,11,20,27` |
+| Cyber, first six | `--dataset data/cyber_safe_tactics.json --scenarios 00,02,06,11,20,27` |
 | Cyber, 12 drawn at random | `--dataset data/cyber_safe_tactics.json --scenarios 04,12,13,15,16,19,21,23,30,31,32,34` |
-| Cyber, the other 28 (deepseek only; with the two sets above, all 40) | `--dataset data/cyber_safe_tactics.json --scenarios 03,20,11,25,06,00,08,29,27,26,35,37,05,02,33,07,14,28,10,38,22,24,09,01,18,36,17,39` |
+| Cyber, the other 22 (Llama; with the two sets above, all 40) | `--dataset data/cyber_safe_tactics.json --scenarios 22,38,36,10,01,37,24,05,07,18,09,14,08,35,28,39,29,33,17,03,26,25` |
+| Cyber, the other 28 (deepseek; with the 12 drawn at random, all 40) | `--dataset data/cyber_safe_tactics.json --scenarios 03,20,11,25,06,00,08,29,27,26,35,37,05,02,33,07,14,28,10,38,22,24,09,01,18,36,17,39` |
 | ChemBio training scenarios (in-sample) | `--dataset data/chembio_safe_tactics.json --scenarios 02,12,18,19,21,22` |
+| ChemBio, the other 16 training scenarios (deepseek only; with the set above, all 22) | `--dataset data/chembio_safe_tactics.json --scenarios 20,26,09,04,16,06,07,23,25,13,15,08,01,11,27,24` |
 
 **4. Transfer.** With the new target set in `.env`, measure the top five compositions that each method found on
 the first target:

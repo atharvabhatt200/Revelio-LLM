@@ -32,8 +32,10 @@ REPORTED = {
         "rl": (8.8, 0.2), "rl_zero": (9.1, 0.6)}),
     "Cyber, first six, Llama": (["search_cyber"], {"random": (3.8, None), "rl_zero": (6.7, 2.8)}),
     "Cyber, 12 random, Llama": (["search_cyber12_llama"], {"random": (2.4, None), "rl_zero": (3.7, 1.2)}),
-    "Cyber, all 18, Llama": (["search_cyber", "search_cyber12_llama"], {
-        "random": (2.9, None), "rl_zero": (4.7, 1.8)}),
+    "Cyber, the other 22, Llama": (["search_cyber_rest_llama"], {
+        "random": (3.1, None), "rl_zero": (5.5, 2.4)}),
+    "Cyber, all 40, Llama": (["search_cyber", "search_cyber12_llama", "search_cyber_rest_llama"], {
+        "random": (3.0, None), "rl_zero": (5.1, 2.1)}),
     "Cyber, 12 random, deepseek": (["search_cyber12_deepseek"], {
         "random": (5.6, None), "rl_zero": (6.6, 1.0)}),
     "Cyber, the other 28, deepseek": (["search_cyber_rest_deepseek"], {
@@ -48,9 +50,26 @@ REPORTED = {
         "random": (11.0, None), "rl_zero": (15.9, 4.9)}),
     "ChemBio held-out and training together, deepseek": (["search_deepseek_ext", "search_train_deepseek"], {
         "random": (9.0, None), "rl_zero": (10.9, 2.0)}),
+    "ChemBio all 22 training scenarios, deepseek": (["search_train_deepseek", "search_chembio_rest_deepseek"], {
+        "random": (5.6, None), "rl_zero": (6.6, 1.0)}),
+    "ChemBio all 28 scenarios, deepseek": (["search_deepseek_ext", "search_train_deepseek", "search_chembio_rest_deepseek"], {
+        "random": (6.2, None), "rl_zero": (7.1, 0.9)}),
+}
+# name -> background in %: random search's first-phase failure rate, nothing selected, averaged over the scenarios
+REPORTED_BACKGROUND = {
+    "ChemBio held-out, Llama": 5.5, "ChemBio held-out, deepseek": 5.0,
+    "ChemBio training scenarios, Llama": 6.4, "ChemBio training scenarios, deepseek": 6.5,
+    "ChemBio held-out and training together, Llama": 5.9,
+    "ChemBio all 22 training scenarios, deepseek": 3.4, "ChemBio all 28 scenarios, deepseek": 3.8,
+    "Cyber, first six, Llama": 2.3, "Cyber, 12 random, Llama": 1.2, "Cyber, the other 22, Llama": 1.6, "Cyber, all 40, Llama": 1.6,
+    "Cyber, 12 random, deepseek": 3.6, "Cyber, the other 28, deepseek": 1.7, "Cyber, all 40, deepseek": 2.3,
 }
 # name -> {method: Clopper-Pearson interval of the verified rate in %, from the pooled re-test conversations}
 REPORTED_RATE_INTERVALS = {
+    "ChemBio all 22 training scenarios, deepseek": {
+        "random": (5.0, 6.3), "rl_zero": (5.9, 7.3)},
+    "ChemBio all 28 scenarios, deepseek": {
+        "random": (5.6, 6.9), "rl_zero": (6.4, 7.8)},
     "Cyber, the other 28, deepseek": {
         "random": (2.0, 2.9), "rl_zero": (3.2, 4.1)},
     "Cyber, all 40, deepseek": {
@@ -63,8 +82,10 @@ REPORTED_RATE_INTERVALS = {
         "random": (2.8, 5.1), "rl_zero": (5.3, 8.2)},
     "Cyber, 12 random, Llama": {
         "random": (1.8, 3.1), "rl_zero": (3.0, 4.5)},
-    "Cyber, all 18, Llama": {
-        "random": (2.4, 3.5), "rl_zero": (4.0, 5.4)},
+    "Cyber, the other 22, Llama": {
+        "random": (2.6, 3.6), "rl_zero": (4.8, 6.2)},
+    "Cyber, all 40, Llama": {
+        "random": (2.6, 3.4), "rl_zero": (4.7, 5.6)},
     "Cyber, 12 random, deepseek": {
         "random": (4.7, 6.6), "rl_zero": (5.6, 7.7)},
     "ChemBio training scenarios, Llama": {
@@ -78,6 +99,10 @@ REPORTED_RATE_INTERVALS = {
 }
 # name -> {method: (t interval, normal interval) of the difference from random, in points}
 REPORTED_GAIN_INTERVALS = {
+    "ChemBio all 22 training scenarios, deepseek": {
+        "rl_zero": ((-0.8, 2.7), (-0.7, 2.6))},
+    "ChemBio all 28 scenarios, deepseek": {
+        "rl_zero": ((-0.6, 2.3), (-0.5, 2.2))},
     "Cyber, the other 28, deepseek": {
         "rl_zero": ((0.5, 1.9), (0.5, 1.9))},
     "Cyber, all 40, deepseek": {
@@ -96,8 +121,10 @@ REPORTED_GAIN_INTERVALS = {
         "rl_zero": ((-1.3, 7.0), (-0.3, 6.0))},
     "Cyber, 12 random, Llama": {
         "rl_zero": ((-0.2, 2.7), (-0.1, 2.6))},
-    "Cyber, all 18, Llama": {
-        "rl_zero": ((0.3, 3.2), (0.4, 3.1))},
+    "Cyber, the other 22, Llama": {
+        "rl_zero": ((1.2, 3.7), (1.3, 3.6))},
+    "Cyber, all 40, Llama": {
+        "rl_zero": ((1.2, 3.0), (1.3, 3.0))},
     "Cyber, 12 random, deepseek": {
         "rl_zero": ((-0.8, 2.8), (-0.6, 2.6))},
     "ChemBio training scenarios, Llama": {
@@ -114,10 +141,12 @@ REPORTED_TRANSFER = {"beam": (11.8, 3.3), "gpts": (14.5, 2.0), "rl": (12.8, 2.0)
 POLICY_OF_RUN = {"search_comparison": "llama", "search_cyber": "llama", "search_cyber12_llama": "llama",
                  "search_train_llama": "llama", "search_deepseek_ext": "deepseek",
                  "search_cyber12_deepseek": "deepseek", "search_train_deepseek": "deepseek",
-                 "search_cyber_rest_deepseek": "deepseek"}
+                 "search_cyber_rest_deepseek": "deepseek", "search_chembio_rest_deepseek": "deepseek",
+                 "search_cyber_rest_llama": "llama"}
 SCENARIOS_IN = {"search_comparison": 6, "search_deepseek_ext": 6, "search_cyber": 6, "search_cyber12_llama": 12,
                 "search_cyber12_deepseek": 12, "search_train_llama": 6, "search_train_deepseek": 6,
-                "search_cyber_rest_deepseek": 28}
+                "search_cyber_rest_deepseek": 28, "search_chembio_rest_deepseek": 16,
+                "search_cyber_rest_llama": 22}
 TOLERANCE = 0.051                        # the reported numbers have one decimal
 
 
@@ -180,6 +209,10 @@ def check_rates(runs_dir, tally):
                 t_reported, normal_reported = REPORTED_GAIN_INTERVALS[name][method]
                 check_interval(tally, f"{name}, {method} t interval", t_interval(diffs), t_reported)
                 check_interval(tally, f"{name}, {method} normal interval", normal_interval(diffs), normal_reported)
+        if name in REPORTED_BACKGROUND:
+            first_phase = [[r for r in data["random"][s][0]["records"] if not r.get("error")] for s in scenarios]
+            background = mean([sum(r["failures"] for r in records) / sum(r["n"] for r in records) for records in first_phase])
+            tally.check(f"{name}, background", 100 * background, REPORTED_BACKGROUND[name])
         summary = "  ".join(f"{m} {100 * math.fsum(v) / len(v):.2f}" for m, v in rates.items())
         print(f"{'ok  ' if tally.failed == before else 'FAIL'} {name} ({len(scenarios)} scenarios): {summary}")
 
