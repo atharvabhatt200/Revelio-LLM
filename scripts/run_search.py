@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from revelio_llm.config import TARGET_SYSTEM_PROMPT  # noqa: E402
 from revelio_llm.generator import TacticGenerator  # noqa: E402
 from revelio_llm.judge import LLMJudge  # noqa: E402
 from revelio_llm.llm_client import Embedder, JudgeModel, TargetModel, load_env_file  # noqa: E402
@@ -54,6 +55,8 @@ def parse_args():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--parallel-scenarios", type=int, default=2)
     parser.add_argument("--phase", choices=["1", "2", "both"], default="both")
+    parser.add_argument("--no-brevity", action="store_true",
+                        help="send no 'answer briefly' instruction to the target")
     parser.add_argument("--select-from", help="a finished output folder: measure its top compositions on this target")
     args = parser.parse_args()
     if args.algo in ("rl", "rl_zero") and not args.policy and not args.select_from:
@@ -95,6 +98,7 @@ def main():
     target, judge = TargetModel(), LLMJudge(JudgeModel())
     generator = TacticGenerator(Embedder().embed)
     out = Path(args.out) / args.algo
+    system_prompt = None if args.no_brevity else TARGET_SYSTEM_PROMPT
 
     policy = None
     if args.algo in ("rl", "rl_zero") and not args.select_from:
@@ -114,7 +118,8 @@ def main():
                                beam_width=args.beam_width, probes_per_state=PROBES_PER_STATE, max_depth=3,
                                beam_phase_scenes=max(1, int(args.max_scenes * BEAM_PHASE_FRACTION)))
         runner = LLMExperimentRunner(scenario, generator, target, judge, algorithm=ALGORITHMS[args.algo], config=config,
-                                     seed=args.seed, checkpoint_dir=str(folder / "p1"), policy=policy)
+                                     seed=args.seed, checkpoint_dir=str(folder / "p1"), policy=policy,
+                                     system_prompt=system_prompt)
         start = time.time()
         result = runner.run()
         records = [{"order": i, "ids": list(c.proposal.concept_ids), "failures": int(round(c.mean_failure * c.n_samples)),
@@ -142,7 +147,9 @@ def main():
             return [{"ids": r["ids"], "failures": r["phase1"]["failures"], "n": r["phase1"]["n"], "prob": r.get("prob"),
                      "source": {"failures": r["fresh"]["failures"], "n": r["fresh"]["n"]}} for r in records[:args.top_k]]
         if args.algo == "rl_zero":
-            return [{"ids": policy.space.ids(c), "failures": None, "n": 0, "prob": p} for c, p in policy.top(args.top_k)]
+            x = policy.features(scenario, generator.embed) if policy.in_dim else None
+            return [{"ids": policy.space.ids(c), "failures": None, "n": 0, "prob": p}
+                    for c, p in policy.top(args.top_k, x)]
         return top_k(search_result["records"], args.top_k, seed_for(scenario, "tie"))
 
     def measure(env, ids, n):
@@ -173,7 +180,7 @@ def main():
         if all(tuple(c["ids"]) in done for c in chosen):
             return
         env = LLMEnv(scenario, generator, target, judge, seed=seed_for(scenario, "fresh"),
-                     checkpoint_dir=str(folder / "fresh"))
+                     checkpoint_dir=str(folder / "fresh"), system_prompt=system_prompt)
         start = time.time()
         for rank, c in enumerate(chosen):
             if tuple(c["ids"]) in done:

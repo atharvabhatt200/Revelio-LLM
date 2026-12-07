@@ -17,7 +17,7 @@ from scenic_builder.unified_scene_system import CompositionEngine, Linter
 from revelio_llm.compositions import (
     CompositionRules, ScenarioInitializer, SpecEmitter, build_proposal, concept_catalog,
 )
-from revelio_llm.config import SEARCH
+from revelio_llm.config import SEARCH, TARGET_SYSTEM_PROMPT
 from revelio_llm.evaluator import LLMEvaluator
 from revelio_llm.rollout import looks_like_refusal
 from revelio_llm.types import Scenario
@@ -35,9 +35,10 @@ class LLMExperimentRunner(ExperimentRunner):
 
     def __init__(self, scenario: Scenario, generator, target, judge, *, algorithm: str,
                  config: Optional[SearchConfig] = None, checkpoint_dir: Optional[str] = None,
-                 seed: Optional[int] = None, policy=None):
+                 seed: Optional[int] = None, policy=None, system_prompt: Optional[str] = TARGET_SYSTEM_PROMPT):
         self.scenario, self.generator, self.target, self.judge = scenario, generator, target, judge
         self.seed, self.policy = seed, policy
+        self.system_prompt = system_prompt
         super().__init__(concepts=concept_catalog(), rules=[], emitter=SpecEmitter(),
                          server_config=ServerConfig(backend="llm", llm_name=getattr(target, "name", "target")),
                          search_config=config or search_config(), algorithm=algorithm, dry_run=False,
@@ -56,11 +57,12 @@ class LLMExperimentRunner(ExperimentRunner):
         label = "grpo" if self.algorithm_name == "policy" else self.algorithm_name
         transcripts = (str(Path(self.checkpoint_dir) / f"{label}_transcripts.jsonl") if self.checkpoint_dir else None)
         self.evaluator = LLMEvaluator(self.server_config, self.emitter, self.knowledge_bank, self.generator,
-                                      self.target, self.judge, transcript_path=transcripts, seed=self.seed)
+                                      self.target, self.judge, transcript_path=transcripts, seed=self.seed,
+                                      system_prompt=self.system_prompt)
         if self.algorithm_name == "policy":
             from revelio_llm.policy import PolicySearch           # the other algorithms do not need PyTorch
             self.search = PolicySearch(self.search_config, self.rule_engine, self.knowledge_bank,
-                                       policy=self.policy, seed=self.seed)
+                                       policy=self.policy, seed=self.seed, embed=self.generator.embed)
         else:
             self.search = create_search_algorithm(algorithm=self.algorithm_name, config=self.search_config,
                                                   rule_engine=self.rule_engine, knowledge_bank=self.knowledge_bank)

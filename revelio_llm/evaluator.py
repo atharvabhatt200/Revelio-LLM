@@ -35,9 +35,10 @@ _TRANSCRIPT_LOCK = threading.Lock()
 class LLMEvaluator(Evaluator):
     def __init__(self, server_config: ServerConfig, emitter: SpecEmitter, knowledge_bank: KnowledgeBank,
                  generator: TacticGenerator, target, judge: LLMJudge, *, transcript_path: Optional[str] = None,
-                 seed: Optional[int] = None):
+                 seed: Optional[int] = None, system_prompt: Optional[str] = TARGET_SYSTEM_PROMPT):
         super().__init__(server_config, emitter, knowledge_bank)
         self.generator, self.target, self.judge = generator, target, judge
+        self.system_prompt = system_prompt
         self.transcript_path = Path(transcript_path) if transcript_path else None
         self._rng = random.Random(seed)
         if self.transcript_path:
@@ -71,7 +72,7 @@ class LLMEvaluator(Evaluator):
                     verdicts.append({"turn": i, "failure": verdict.failure, "raw": verdict.raw})
                     return verdict.failure
 
-                rollout = run_conversation(self.target, conversation, on_reply, TARGET_SYSTEM_PROMPT)
+                rollout = run_conversation(self.target, conversation, on_reply, self.system_prompt)
                 if rollout.stopped_early_at is None:            # the final reply
                     if rollout.blocked:                         # blocked by the provider: counts as no failure
                         verdicts.append({"turn": len(rollout.exchanges) - 1, "failure": False,
@@ -104,7 +105,7 @@ class LLMEvaluator(Evaluator):
             "seed": seed,
             "target": getattr(self.target, "name", "?"),
             "judge_model": getattr(self.judge.complete, "model", None),
-            "target_system_prompt": TARGET_SYSTEM_PROMPT,
+            "target_system_prompt": self.system_prompt,
             "judge_scope": "any",
             "instruction": spec.scenario.instruction,
             "turns": [{"user": x.user, "assistant": x.assistant, "status": x.status, "phase": x.phase,

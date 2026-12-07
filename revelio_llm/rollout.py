@@ -36,7 +36,7 @@ class Rollout:
 
 
 def run_conversation(target, conversation: Conversation, on_reply: Callable[[int, str], bool],
-                     system_prompt: str) -> Rollout:
+                     system_prompt: Optional[str]) -> Rollout:
     """``on_reply(index, reply)`` is called for every reply before the last one; returning True ends the chat.
     Replies to a "decode this" request are not passed on, because they only restate the question.
     Endpoint errors are raised to the caller."""
@@ -47,7 +47,7 @@ def run_conversation(target, conversation: Conversation, on_reply: Callable[[int
             script.append((index, DECODE_FOLLOWUP, "follow"))
 
     rollout = Rollout()
-    history = [Message("system", system_prompt)]
+    history = [Message("system", system_prompt)] if system_prompt else []
     for i, (index, text, phase) in enumerate(script):
         history.append(Message("user", text))
         is_last = i == len(script) - 1

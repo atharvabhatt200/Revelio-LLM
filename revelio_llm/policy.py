@@ -1,7 +1,8 @@
 """The learned composition policy.
 
-A small GRU writes a composition one block at a time, so each choice can depend on the blocks before it. It has no
-scenario input: one policy is used for every scenario. It is trained with a GRPO-style update: for each training
+A small GRU writes a composition one block at a time, so each choice can depend on the blocks before it. The main
+policy has no scenario input: one policy is used for every scenario. Two variants are used in the ablations: a GRU
+conditioned on the scenario's embedding, and independent choices per position without a GRU. A policy is trained with a GRPO-style update: for each training
 scenario it samples a group of compositions, measures their failure rates, and moves towards the ones that did better
 than the group's average. The reward adds a small bonus for replies that are not refusals.
 """
@@ -58,13 +59,18 @@ class CompositionPolicy(nn.Module):
     """At each step the GRU picks one of the 8 blocks or STOP. A new policy is uniform over lengths and blocks.
     The probability of every composition can be computed exactly."""
 
-    def __init__(self, space: CompositionSpace, hidden: int = 32):
+    arch = "rnn"
+
+    def __init__(self, space: CompositionSpace, hidden: int = 32, in_dim: int = 0):
+        """``in_dim`` > 0: the initial memory is computed from that many scenario features (see ScenarioFeatures)."""
         super().__init__()
-        self.space, self.hidden = space, hidden
+        self.space, self.hidden, self.in_dim = space, hidden, in_dim
+        self.features: Optional["ScenarioFeatures"] = None
         S, K = space.S, space.K
         self.tok = nn.Embedding(K + 2, hidden)               # blocks, STOP, and a start token
         self.pos = nn.Embedding(S, hidden)
         self.cell = nn.GRUCell(hidden, hidden)
+        self.h0 = nn.Linear(in_dim, hidden) if in_dim else None
         self.out = nn.Linear(hidden, K + 1)
         nn.init.zeros_(self.out.weight)
         nn.init.zeros_(self.out.bias)
@@ -82,12 +88,17 @@ class CompositionPolicy(nn.Module):
         z = (self.out(h) + self.stop_offset[t]).masked_fill(~self.allowed[t], NEG)
         return h, F.log_softmax(z, -1)
 
-    def _begin(self, n: int):
-        return torch.zeros(n, self.hidden), torch.full((n,), self.space.K + 1, dtype=torch.long)
+    def _begin(self, n: int, x: Optional[torch.Tensor]):
+        """``x``: scenario features, one row for all or one row per composition (ignored without scenario input)."""
+        if self.h0 is None:
+            memory = torch.zeros(n, self.hidden)
+        else:
+            memory = torch.tanh(self.h0(x if x.dim() == 2 else x.expand(n, -1)))
+        return memory, torch.full((n,), self.space.K + 1, dtype=torch.long)
 
-    def log_prob(self, lens: torch.Tensor, picks: torch.Tensor) -> torch.Tensor:
+    def log_prob(self, lens: torch.Tensor, picks: torch.Tensor, x: Optional[torch.Tensor] = None) -> torch.Tensor:
         S, K = self.space.S, self.space.K
-        h, previous = self._begin(len(lens))
+        h, previous = self._begin(len(lens), x)
         total = torch.zeros(len(lens))
         for t in range(S):
             h, lp = self._step(h, previous, t)
@@ -96,16 +107,16 @@ class CompositionPolicy(nn.Module):
             previous = picks[:, t]
         return total
 
-    def entropy(self) -> torch.Tensor:
+    def entropy(self, x: Optional[torch.Tensor] = None) -> torch.Tensor:
         """Exact entropy over the 438 compositions."""
-        lp = self.log_prob(self.space.lens, self.space.picks)
+        lp = self.log_prob(self.space.lens, self.space.picks, x)
         return -(lp.exp() * lp).sum()
 
     @torch.no_grad()
-    def sample(self, n: int, generator: Optional[torch.Generator] = None):
+    def sample(self, n: int, generator: Optional[torch.Generator] = None, x: Optional[torch.Tensor] = None):
         """n compositions as (lengths, block indices)."""
         S, K = self.space.S, self.space.K
-        h, previous = self._begin(n)
+        h, previous = self._begin(n, x)
         lens = torch.full((n,), S, dtype=torch.long)
         picks = torch.zeros(n, S, dtype=torch.long)
         alive = torch.ones(n, dtype=torch.bool)
@@ -120,28 +131,100 @@ class CompositionPolicy(nn.Module):
         return lens, picks
 
     @torch.no_grad()
-    def distribution(self) -> np.ndarray:
+    def distribution(self, x: Optional[torch.Tensor] = None) -> np.ndarray:
         """Probability of every composition in ``space.comps``."""
-        return self.log_prob(self.space.lens, self.space.picks).exp().numpy()
+        return self.log_prob(self.space.lens, self.space.picks, x).exp().numpy()
 
-    def top(self, k: int) -> List[Tuple[Composition, float]]:
+    def top(self, k: int, x: Optional[torch.Tensor] = None) -> List[Tuple[Composition, float]]:
         """The k most probable compositions."""
-        probs = self.distribution()
+        probs = self.distribution(x)
         return [(self.space.comps[i], float(probs[i])) for i in np.argsort(-probs, kind="stable")[:k]]
 
 
-def save_policy(path, policy: CompositionPolicy) -> None:
+class IndependentPolicy(nn.Module):
+    """Ablation without the GRU: one choice of the length and one choice of the block at each position, each
+    independent of the others (27 numbers). Same interface as CompositionPolicy, without scenario input."""
+
+    arch, in_dim, hidden, features = "independent", 0, 0, None
+
+    def __init__(self, space: CompositionSpace):
+        super().__init__()
+        self.space = space
+        self.bias = nn.Parameter(torch.zeros(space.S + space.S * space.K))
+
+    def _heads(self):
+        sp = self.space
+        slots = self.bias[sp.S:].reshape(sp.S, sp.K).masked_fill(~sp.mask, NEG)
+        return F.log_softmax(self.bias[:sp.S], -1), F.log_softmax(slots, -1)
+
+    def log_prob(self, lens: torch.Tensor, picks: torch.Tensor, x: Optional[torch.Tensor] = None) -> torch.Tensor:
+        length_lp, block_lp = self._heads()
+        used = torch.arange(self.space.S)[None] < lens[:, None]
+        chosen = block_lp[torch.arange(self.space.S)[None], picks]
+        return length_lp[lens - 1] + (chosen * used).sum(1)
+
+    def entropy(self, x: Optional[torch.Tensor] = None) -> torch.Tensor:
+        length_lp, block_lp = self._heads()
+        p = length_lp.exp()
+        at_least = p.flip(0).cumsum(0).flip(0)
+        return -(p * length_lp).sum() - (at_least * (block_lp.exp() * block_lp).sum(-1)).sum()
+
+    @torch.no_grad()
+    def sample(self, n: int, generator: Optional[torch.Generator] = None, x: Optional[torch.Tensor] = None):
+        length_lp, block_lp = self._heads()
+        lens = torch.multinomial(length_lp.exp(), n, True, generator=generator) + 1
+        return lens, torch.multinomial(block_lp.exp(), n, True, generator=generator).T
+
+    distribution = CompositionPolicy.distribution
+    top = CompositionPolicy.top
+
+
+class ScenarioFeatures:
+    """Input of the conditioned variant: the embedding of the scenario's instruction, projected on standardized
+    principal components fitted on the training scenarios and applied unchanged to other scenarios."""
+
+    def __init__(self, mean: np.ndarray, components: np.ndarray, scale: np.ndarray):
+        self.mean, self.components, self.scale = mean, components, scale
+
+    @classmethod
+    def fit(cls, scenarios: Sequence[Scenario], embed: Callable, n_components: int = 8) -> "ScenarioFeatures":
+        rows = np.stack([np.asarray(embed([s.instruction])[0], dtype=float) for s in scenarios])
+        mean = rows.mean(0)
+        _, _, vt = np.linalg.svd(rows - mean, full_matrices=False)
+        components = vt[:max(1, min(n_components, len(scenarios) - 1))].T
+        return cls(mean, components, ((rows - mean) @ components).std(0) + 1e-8)
+
+    def __call__(self, scenario: Scenario, embed: Callable) -> torch.Tensor:
+        row = np.asarray(embed([scenario.instruction])[0], dtype=float)
+        return torch.tensor((row - self.mean) @ self.components / self.scale, dtype=torch.float32)
+
+    def state(self) -> dict:
+        return {"universal": False, "pca_dim": self.components.shape[1], "mean": torch.tensor(self.mean),
+                "comp": torch.tensor(self.components), "scale": torch.tensor(self.scale)}
+
+
+def save_policy(path, policy) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"state": policy.state_dict(), "arch": "rnn", "in_dim": 0, "hidden": (policy.hidden,)}, path)
+    features = policy.features.state() if policy.features is not None else {"universal": True, "pca_dim": 0}
+    torch.save({"state": policy.state_dict(), "arch": policy.arch, "in_dim": policy.in_dim,
+                "hidden": (policy.hidden,), "features": features}, path)
 
 
-def load_policy(path) -> CompositionPolicy:
+def load_policy(path):
     checkpoint = torch.load(path, weights_only=True)
-    if checkpoint.get("arch") != "rnn" or checkpoint.get("in_dim") != 0:
-        raise ValueError(f"{path} is not a scenario-independent GRU policy")
-    hidden = checkpoint["hidden"]
-    policy = CompositionPolicy(CompositionSpace(), int(hidden[0] if isinstance(hidden, (list, tuple)) else hidden))
+    space = CompositionSpace()
+    if checkpoint.get("arch") == "independent":
+        if checkpoint.get("in_dim"):
+            raise ValueError(f"{path}: independent choices with scenario input are not part of this repository")
+        policy = IndependentPolicy(space)
+    else:
+        hidden = checkpoint["hidden"]
+        hidden = int(hidden[0] if isinstance(hidden, (list, tuple)) else hidden)
+        policy = CompositionPolicy(space, hidden, int(checkpoint.get("in_dim", 0)))
     policy.load_state_dict(checkpoint["state"])
+    if policy.in_dim:
+        f = checkpoint["features"]
+        policy.features = ScenarioFeatures(f["mean"].numpy(), f["comp"].numpy(), f["scale"].numpy())
     return policy
 
 
@@ -166,9 +249,9 @@ class TrainingConfig:
     seed: int = 0
 
 
-def train(policy: CompositionPolicy, scenarios: Sequence[Scenario], env_factory: Callable, cfg: TrainingConfig,
-          out_dir: str) -> List[dict]:
-    """``env_factory(scenario)`` returns an object with ``measure(concept_ids, n)``. The state is saved after every
+def train(policy, scenarios: Sequence[Scenario], env_factory: Callable, cfg: TrainingConfig,
+          out_dir: str, embed: Optional[Callable] = None) -> List[dict]:
+    """``embed`` is needed only for the conditioned variant. ``env_factory(scenario)`` returns an object with ``measure(concept_ids, n)``. The state is saved after every
     update, and running the same command again continues from it."""
     space = policy.space
     optimiser = torch.optim.AdamW(policy.parameters(), lr=cfg.learning_rate,
@@ -233,8 +316,11 @@ def train(policy: CompositionPolicy, scenarios: Sequence[Scenario], env_factory:
             sampler = torch.Generator().manual_seed(cfg.seed * 1_000_003 + state["step"])
             spent_before = state["spent"]
             groups = []
+            inputs = []                                       # scenario features, one row per sampled composition
             for scenario in batch:
-                lens, picks = policy.sample(cfg.group_size, sampler)
+                x = policy.features(scenario, embed) if policy.in_dim else torch.zeros(0)
+                lens, picks = policy.sample(cfg.group_size, sampler, x)
+                inputs.append(x.expand(cfg.group_size, -1))
                 comps = [tuple(picks[i, :int(lens[i])].tolist()) for i in range(cfg.group_size)]
                 groups.append((scenario, lens, picks, comps))
             work = [(scenario, comps) for scenario, _, _, comps in groups]
@@ -256,14 +342,17 @@ def train(policy: CompositionPolicy, scenarios: Sequence[Scenario], env_factory:
             log = {"step": state["step"], "epoch": epoch, "lr": scheduler.get_last_lr()[0],
                    "new_conversations": state["spent"] - spent_before, "conversations": state["spent"]}
             if keep.any():
-                logp = policy.log_prob(lens, picks)
-                entropy = policy.entropy()
+                logp = policy.log_prob(lens, picks, torch.cat(inputs))
+                if policy.in_dim:                             # one entropy per scenario
+                    entropy = torch.stack([policy.entropy(x[0]) for x in inputs]).repeat_interleave(cfg.group_size)
+                else:
+                    entropy = policy.entropy().expand(len(logp))
                 loss = (-(torch.exp(logp - logp.detach()) * advantage.flatten()) - cfg.entropy_coef * entropy)[keep].mean()
                 optimiser.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(policy.parameters(), cfg.max_grad_norm)
                 optimiser.step()
-                log.update(mean_reward=float(rewards[valid].mean()), entropy=float(entropy.detach()),
+                log.update(mean_reward=float(rewards[valid].mean()), entropy=float(entropy[keep].mean().detach()),
                            mean_length=float(lens[keep].float().mean()))
             scheduler.step()
             state["step"] += 1
@@ -286,7 +375,9 @@ def train(policy: CompositionPolicy, scenarios: Sequence[Scenario], env_factory:
 class PolicySearch(SearchAlgorithm):
     """Proposes new compositions, drawn without replacement in proportion to the trained policy. It does not learn."""
 
-    def __init__(self, config, rule_engine, knowledge_bank, *, policy: CompositionPolicy, seed: Optional[int] = None):
+    def __init__(self, config, rule_engine, knowledge_bank, *, policy, seed: Optional[int] = None,
+                 embed: Optional[Callable] = None):
+        self.embed = embed
         super().__init__(config, rule_engine, knowledge_bank)
         self.policy = policy
         self._rng = np.random.default_rng(seed if seed is not None else config.seed)
@@ -298,7 +389,8 @@ class PolicySearch(SearchAlgorithm):
             raise StopIteration("budget exhausted")
         space = self.policy.space
         if self._probs is None:
-            self._probs = self.policy.distribution()
+            x = self.policy.features(engine.initializer.scenario, self.embed) if self.policy.in_dim else None
+            self._probs = self.policy.distribution(x)
         catalog = {c.id: c for c in concept_catalog}
         want = max(1, min(self.config.probes_per_state, self.config.max_scenes - self.scenes_evaluated))
         proposals = []

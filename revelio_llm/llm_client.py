@@ -9,7 +9,7 @@ import os
 import re
 import threading
 import time
-from typing import List
+from typing import List, Optional
 from urllib import error as urllib_error, request as urllib_request
 
 import numpy as np
@@ -27,9 +27,10 @@ def _setting(role: str, field: str) -> str:
 
 
 class Endpoint:
-    """One model behind an OpenAI-compatible server. All requests use temperature 0."""
+    """One model behind an OpenAI-compatible server. ``temperature=None`` leaves the server's default."""
 
-    def __init__(self, role: str, model: str = ""):
+    def __init__(self, role: str, model: str = "", temperature: Optional[float] = 0.0):
+        self.temperature = temperature
         url = _setting(role, "URL").rstrip("/")
         if not url:
             raise ValueError(f"no endpoint configured: set REVELIO_{role}_URL or REVELIO_LLM_URL")
@@ -61,7 +62,9 @@ class Endpoint:
                 time.sleep(min(wait, 60.0))
 
     def complete_chat(self, messages: List[dict]) -> str:
-        body = {"messages": messages, "temperature": 0.0}
+        body = {"messages": messages}
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
         if self.model:
             body["model"] = self.model
         if self.max_tokens:
@@ -90,7 +93,7 @@ class TargetModel:
 
 class JudgeModel:
     def __init__(self):
-        self.endpoint = Endpoint("JUDGE")
+        self.endpoint = Endpoint("JUDGE", temperature=None)            # as C3LLM's judge: none is sent
         self.model = self.endpoint.model
 
     def __call__(self, system: str, user: str) -> str:
