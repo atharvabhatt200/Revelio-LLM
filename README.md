@@ -122,7 +122,7 @@ python scripts/run_search.py --algo rl_zero --dataset data/chembio_safe_tactics.
 ## Material shared separately
 
 The wording templates, the scenario files, the saved results of the reported runs and the trained policies are not in
-this repository. They are in a [Google Drive folder](https://drive.google.com/drive/folders/1lsOrNcDV6ZwIYB9-pZe13XCzP2bwgUBu?usp=sharing)
+this repository. They are in a [Google Drive folder](https://drive.google.com/drive/folders/13P6KHtp5uedmRLpmeio0xC6BVEzvOCyP?usp=sharing)
 shared with course staff (sign-in required; access is granted to named accounts). Download it, then from the
 repository root (`<shared>` is the downloaded folder, the one that holds `2_run_results/`):
 
